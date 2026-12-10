@@ -183,7 +183,7 @@ class RegisterController extends Controller
         $user = (User::find(session('user'))) ? User::find(session('user')) : Auth::user();
 
 
-        $avatar_url = \Config::get('custom.avatars_url');
+        $avatar_url = rtrim(\Config::get('custom.avatars_url') ?: '/avatars', '/');
         // check if user is admin 
         $count = Avatars::where('owner_id', $user->id)->count();
         if ($count >= 5 && !Utils::isAdmin($user))
@@ -214,7 +214,7 @@ class RegisterController extends Controller
               $nameInstance = count(Avatars::where('firstName', $request['firstName'])->where('lastName', $request['lastName'])->get()) + 1;
           }
           // TODO do validation on the name and gender being M or F
-          if (!$gender == "M" || !$gender == "F")
+          if ($gender !== "M" && $gender !== "F")
           {
             return \response(['errorCode' => ErrorCodes::INVALID_PARAM, 'success' => false], 200);
           }
@@ -357,14 +357,14 @@ class RegisterController extends Controller
         // session()->flush();
         // session()->regenerate();
 
-        $avatar_url = \Config::get('custom.avatars_url');
+        $avatar_url = rtrim(\Config::get('custom.avatars_url') ?: '/avatars', '/');
 
         $fields = $request->validate(
         [
             'avatar.firstName' => 'required|string',
             'avatar.gender' => 'required|string',
             'avatar.lastName' => 'required|string',
-            'avatar.nameInstance' => 'optional|string',
+            'avatar.nameInstance' => 'nullable|string',
             'user.firstName' => 'required|string',
             'user.lastName' => 'required|string',
             'user.sex' => 'required|string',
@@ -373,20 +373,20 @@ class RegisterController extends Controller
             'user.dobYear' => 'required|string',
             'user.email' => 'required|string|unique:users,email',
             'user.password' => 'required|string',
-            'user.question' => 'required|string',
-            'user.answer' => 'required|string',
-            'user.invite_code' => 'required|string|exists:invites,code',
+            'user.question' => 'nullable|string',
+            'user.answer' => 'nullable|string',
+            'user.invite_code' => 'nullable|string',
 
         ]
         );
 
-        if (invites::where('code', $fields['user']['invite_code'])->exists())
+        $inviteCode = $fields['user']['invite_code'] ?? 'try';
+        if ($inviteCode === 'try' || invites::where('code', $inviteCode)->exists())
         {
-            $invite = invites::where('code', $fields['user']['invite_code'])->first();
             session()->regenerate();
             session([
                 'invite' => true,
-                'code' => $fields['user']['invite_code'],
+                'code' => $inviteCode,
             ]);
         }
         else
@@ -408,6 +408,16 @@ class RegisterController extends Controller
                 . substr($charid, 16, 4);
             return $uuid;
         }
+        $userInviteCode = $inviteCode;
+        if ($inviteCode === 'try') {
+            $userInviteCode = 'try-' . substr(bin2hex(random_bytes(5)), 0, 10);
+            invites::create([
+                'email' => $fields['user']['email'],
+                'code' => $userInviteCode,
+                'invitee' => 1,
+            ]);
+        }
+
         $user = User::create(
             [
                 'firstName' => $fields['user']['firstName'],
@@ -421,9 +431,9 @@ class RegisterController extends Controller
                 'goldBalance' => 5000000,
                 'tokenBalance' => 1000000,
                 'citizenLevel' => 1,
-                'security_question' => 1,
-                'security_answer' => $fields['user']['answer'],
-                'invite_code' => $fields['user']['invite_code'],
+                'security_question' => $fields['user']['question'] ?? '1',
+                'security_answer' => $fields['user']['answer'] ?? 'mars',
+                'invite_code' => $userInviteCode,
                 'secondaryGroupIds' => '18', // Enable the header for all at first, this can be changed later on profile..
 
             ]
@@ -529,6 +539,11 @@ class RegisterController extends Controller
         createItems(create_guid(), 1, 5608, $user->id, $avatar->avatar_id);
         createItems(create_guid(), 1, 5609, $user->id, $avatar->avatar_id);
         createItems(create_guid(), 1, 5610, $user->id, $avatar->avatar_id);
+        // Starter furniture items
+        createItems(create_guid(), 1, 325, $user->id, $avatar->avatar_id);
+        createItems(create_guid(), 1, 326, $user->id, $avatar->avatar_id);
+        createItems(create_guid(), 1, 337, $user->id, $avatar->avatar_id);
+        createItems(create_guid(), 1, 339, $user->id, $avatar->avatar_id);
 
 
 //      $avatar_id = User::find('id');

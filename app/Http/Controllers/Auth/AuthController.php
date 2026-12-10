@@ -436,7 +436,7 @@ class AuthController extends Controller
 
         $response = [
             'user' => $user,
-            'defaultAvatar' => Avatars::where('avatar_id', $user->id)->first(),
+            'defaultAvatar' => Avatars::where('avatar_id', $user->defaultAvatar)->first(),
             'SWSID' => ($json_session),
             'api' => $token,
             'success' => true

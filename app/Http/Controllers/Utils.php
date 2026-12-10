@@ -68,8 +68,17 @@ class Utils extends Controller
 
     public static function isAdmin($user)
     {
-        
-        return $user->primaryGroupId == 1 || $user->primaryGroupId == 2 || $user->primaryGroupId == 13 || in_array(13, $user->secondaryGroupIds);
+        if (!$user) {
+            return false;
+        }
+        $secondary = is_array($user->secondaryGroupIds)
+            ? $user->secondaryGroupIds
+            : array_filter(array_map('trim', explode(',', (string) $user->secondaryGroupIds)));
+
+        return $user->primaryGroupId == 1
+            || $user->primaryGroupId == 2
+            || $user->primaryGroupId == 13
+            || in_array('13', $secondary, true);
     }
 
     

@@ -17,7 +17,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        $this->app['request']->server->set('HTTPS', true);
+        if (env('FORCE_HTTPS', false)) {
+            $this->app['request']->server->set('HTTPS', true);
+        }
     }
 
     /**

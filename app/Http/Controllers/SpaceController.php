@@ -72,106 +72,100 @@ class SpaceController extends Controller
         return array($spaces);
     }
 
+    private function spaceIconUrl(?string $icon, int $spaceId = 0): string
+    {
+        if (empty($icon)) {
+            return rtrim(MEDIA_URI, '/') . '/images/space/space_' . $spaceId . '.svg';
+        }
+        if (str_starts_with($icon, 'http://') || str_starts_with($icon, 'https://')) {
+            return $icon;
+        }
+        return rtrim(MEDIA_URI, '/') . '/images/space/' . ltrim($icon, '/');
+    }
+
     public function meSpaces(Request $request)
     {
-        //combine mySpaces and myFavs
         $user = Auth::user();
         $spaces = avatarSpaces::where('user_id', $user->id)->get()->toArray();
         $spaceFavs = spaceFavorites::where('avatar_id', $user->defaultAvatar)->get();
-        // id = 119 for regular, 122 for thanksgiving, 123 for christmas, 4 for halloween
         $featuredSpace = catalogSpaceEntry::where('categoryId', 119)->get();
-        $featured = array();
-        foreach ($featuredSpace as $space)
-        {
-            $featured[] = avatarSpaces::find($space->spaceId);
-            //icon for featured spaces
-
-            
+        $featured = [];
+        foreach ($featuredSpace as $entry) {
+            $found = avatarSpaces::find($entry->spaceId);
+            if ($found) {
+                $found->icon = $this->spaceIconUrl($found->icon, $found->id);
+                $found->spaceThumbnailSource = $this->spaceIconUrl($found->spaceThumbnailSource, $found->id);
+                $featured[] = $found;
+            }
         }
-        // split every 16 items into a new array
+        if (empty($featured)) {
+            $publicSpaces = avatarSpaces::where('active', 1)->limit(16)->get();
+            foreach ($publicSpaces as $found) {
+                $found->icon = $this->spaceIconUrl($found->icon, $found->id);
+                $found->spaceThumbnailSource = $this->spaceIconUrl($found->spaceThumbnailSource, $found->id);
+                $featured[] = $found;
+            }
+        }
         $featured = array_chunk($featured, 16);
-        // icon in $featured
-        foreach($featured as $space)
-        {
-            foreach($space as $s)
-            {
-                if (!empty($s->icon)) {
-                    $s->icon = 'https://media.'.SITE_DOMAIN.'/images/space/' . $s->icon;
-                }
-            }
-        }
 
-        // $featured;
-        // $spaces = array();
-        for ($i = 0; $i < count($spaces); $i++)
-        {
-            $spaces[$i]["currentVisitors"] = onlineUsers::where('space_id', $spaces[$i]["id"])->where('online',true)->where('local', false)->count();
-            // add the rest of onlineUser data to the space
-            $spaces[$i]["visitors"] = onlineUsers::where('space_id', $spaces[$i]["id"])->where('online',true)->where('local', false)->get();
-            if (!empty($spaces[$i]["icon"])) {
-                $spaces[$i]["icon"] = 'https://media.'.SITE_DOMAIN.'/images/space/' . $spaces[$i]["icon"];
-            }
+        for ($i = 0; $i < count($spaces); $i++) {
+            $spaces[$i]["currentVisitors"] = onlineUsers::where('space_id', $spaces[$i]["id"])->where('online', true)->where('local', false)->count();
+            $spaces[$i]["visitors"] = onlineUsers::where('space_id', $spaces[$i]["id"])->where('online', true)->where('local', false)->get();
+            $spaces[$i]["icon"] = $this->spaceIconUrl($spaces[$i]["icon"] ?? null, (int) $spaces[$i]["id"]);
+            $spaces[$i]["spaceThumbnailSource"] = $this->spaceIconUrl($spaces[$i]["spaceThumbnailSource"] ?? null, (int) $spaces[$i]["id"]);
         }
         $spaces = array_chunk($spaces, 16);
 
-        foreach($spaceFavs as $space)
-        {
-            $space->space = spaceFavorites::find($space->space_id)->space;
-            // $spaceFavs->currentVisitors = onlineUsers::where('space_id', $space->space_id)->where('online',true)->where('local', false)->count();
-            // $spaceFavs->visitors = onlineUsers::where('space_id', $space->space_id)->where('online',true)->where('local', false)->get();
-            if (!empty($space->space->icon)) {
-                $space->space->icon = 'https://media.'.SITE_DOMAIN.'/images/space/' . $space->space->icon;
+        $fav = [];
+        foreach ($spaceFavs as $favRow) {
+            $favSpace = avatarSpaces::find($favRow->space_id);
+            if ($favSpace) {
+                $favSpace->icon = $this->spaceIconUrl($favSpace->icon, $favSpace->id);
+                $favSpace->spaceThumbnailSource = $this->spaceIconUrl($favSpace->spaceThumbnailSource, $favSpace->id);
+                $fav[] = $favSpace;
             }
-
-        }        
-        $fav = array();
-        foreach($spaceFavs as $space)
-        {
-            $fav[] = $space->space;
         }
         $fav = array_chunk($fav, 16);
 
-        $arr = array(
+        return [
             'mySpaces' => $spaces,
             'myFavs' => $fav,
-            'featured' => $featured
-        );
-        
-        return $arr;
+            'featured' => $featured,
+        ];
     }
 
     public function popSpaces(Request $request)
     {
-
-
-        $popular = array();
-        $online = onlineUsers::where('online', true)->where('local',false)->get()->toArray();
+        $popular = [];
+        $online = onlineUsers::where('online', true)->where('local', false)->get()->toArray();
         $duplicates = array_count_values(array_column($online, 'space_id'));
         $spaceId = array_keys($duplicates);
-        foreach ($spaceId as $key => $value) {
+        foreach ($spaceId as $value) {
             $space = avatarSpaces::where('id', $value)->first();
-            $spaceModel = spaceModels::where('model_id', $space->modelId)->first();
-            if ($space->showInPlacePanel == true) {
-                $popular[] = array
-                (
-                    'id' => $space->id,
-                    'name' => $space->name,
-                    'desc' => $space->desc,
-                    'modelId' => $space->modelId,
-                    'modelPrice' => $space->modelPrice,
-                    'iconSource' => $space->iconSource,
-                    'spaceThumbnailSource' => $space->spaceThumbnailSource,
-                    'currentVisitors' => onlineUsers::where('space_id', $space->id)->where('online',true)->where('local', false)->count(),
-                    'visitors' => onlineUsers::where('space_id', $space->id)->where('online',true)->where('local', false)->get(),
-                    'model' => $spaceModel,
-                    'fav' => false,
-                );
+            if (!$space || !$space->showInPlacePanel) {
+                continue;
             }
+            $spaceModel = spaceModels::where('model_id', $space->modelId)->first();
+            $popular[] = [
+                'id' => $space->id,
+                'name' => $space->name,
+                'desc' => $space->desc,
+                'modelId' => $space->modelId,
+                'modelPrice' => $space->modelPrice,
+                'icon' => $this->spaceIconUrl($space->icon, $space->id),
+                'iconSource' => $space->iconSource ?? '',
+                'spaceThumbnailSource' => $this->spaceIconUrl($space->spaceThumbnailSource, $space->id),
+                'currentVisitors' => onlineUsers::where('space_id', $space->id)->where('online', true)->where('local', false)->count(),
+                'visitors' => onlineUsers::where('space_id', $space->id)->where('online', true)->where('local', false)->get(),
+                'model' => $spaceModel,
+                'fav' => false,
+            ];
         }
         $popular = array_chunk($popular, 16);
 
-        return array(
-            'popular' => $popular);
+        return [
+            'popular' => $popular,
+        ];
     }
 
     public function avatarSpace(Request $request, $id)

@@ -17,6 +17,8 @@ use App\Http\Controllers\PetController;
 use App\Http\Controllers\InvitesController;
 use App\Http\Controllers\S2WController;
 use App\Http\Controllers\Utils;
+use App\Http\Controllers\GameController;
+use App\Http\Controllers\AssetController;
 use App\Models\avatarItems;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -172,8 +174,30 @@ Route::group(['middleware' => ['swHeader']], function ()
     Route::get('/balance', [AvatarController::class, 'balance']);
     Route::post('/toggleItem', [ItemsController::class, 'toggle']);
     Route::get('/invite/{email}', [AuthController::class, 'inviteGenerate']);
+
+    // Interactive web game engine endpoints (SmallWorlds / Small Mars)
+    Route::get('/game/space/{id}/state', [GameController::class, 'spaceState']);
+    Route::post('/game/space/{id}/enter', [GameController::class, 'enterSpace']);
+    Route::post('/game/space/{id}/move', [GameController::class, 'moveAvatar']);
+    Route::post('/game/space/{id}/leave', [GameController::class, 'leaveSpace']);
+    Route::post('/game/space/{id}/theme', [GameController::class, 'setSpaceTheme']);
+    Route::post('/game/space/{id}/place-item', [GameController::class, 'placeItem']);
+    Route::post('/game/space/{id}/move-item', [GameController::class, 'moveItem']);
+    Route::post('/game/space/{id}/pickup-item', [GameController::class, 'pickupItem']);
+    Route::post('/game/space/{id}/interact-item', [GameController::class, 'interactItem']);
+    Route::get('/game/catalog', [GameController::class, 'catalog']);
+    Route::post('/game/catalog/buy-item', [GameController::class, 'buyItem']);
+    Route::post('/game/catalog/buy-space', [GameController::class, 'buySpace']);
+    Route::post('/game/inventory/sell', [GameController::class, 'sellInventory']);
+    Route::post('/game/s2w/spin', [GameController::class, 'spinWheel']);
+    Route::get('/game/pet', [GameController::class, 'petStatus']);
+    Route::post('/game/pet', [GameController::class, 'adoptOrCarePet']);
+    Route::post('/game/plant/water', [GameController::class, 'waterPlant']);
+    Route::post('/game/avatar/appearance', [GameController::class, 'updateAppearance']);
         
 });
+
+Route::get('/health', fn () => response()->json(['ok' => true]));
 
 Route::middleware('swHeader')->get('/user', function (Request $request) 
 {

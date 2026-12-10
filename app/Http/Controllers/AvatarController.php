@@ -320,7 +320,7 @@ class AvatarController extends Controller
                     401);
             }
         }
-        if (!$fields['gender'] === 'male' || !$fields['gender'] === 'female')
+        if (!in_array(strtolower($fields['gender']), ['male', 'female', 'm', 'f'], true))
         {
             return \response(
                 [
@@ -334,14 +334,6 @@ class AvatarController extends Controller
         $avatar_id = $fields['id'];
         $nameCheck = ['firstName' => $firstName, 'lastName' => $lastName];
         $avatar = Avatars::where('avatar_id', $avatar_id)->first();
-        if ($avatar->firstName === $firstName && $avatar->lastName === $lastName &&  $avatar->gender === $fields['gender'] && $avatar->nameInstance === $fields['nameInstance'])
-        {
-            return \response(
-                [
-                    'error' => 'No changes made'
-                ],
-                400);
-        }
         if ($avatar->firstName != $firstName || $avatar->lastName != $lastName )
         {
             $name = AvatarController::nameCheck($nameCheck);
@@ -372,22 +364,22 @@ class AvatarController extends Controller
                 200);
         }
         else {
-            $avatar->gender = $fields['gender'];
+            $normalizedGender = strtolower($fields['gender']);
+            $avatar->gender = ($normalizedGender === 'female' || $normalizedGender === 'f') ? 'F' : 'M';
             $configXML = $fields['configXML'];
-            // if not a valid xml, return error
-            if (strpos($configXML, '<config>') === false) {
+            if (strpos($configXML, '<avatar') === false && strpos($configXML, '<config>') === false) {
                 return \response(
                     [
                         'error' => 'Invalid XML'
                     ],
                     400);
             }
-            $pattern = '/<avatar\s+gender="(male|female)"/';
-            // <option id="GenderOptions" sel="Male"/> 
-            $pattern2 = '/<option\s+id="GenderOptions"\s+sel="(male|female)"/';
-    
-            $replacement = '<avatar gender="' . $fields['gender'] . '"';
-            $replacement2 = '<option id="GenderOptions" sel="' . $fields['gender'] . '"';
+            $xmlGender = $avatar->gender === 'F' ? 'female' : 'male';
+            $pattern = '/<avatar\s+gender="(male|female)"/i';
+            $pattern2 = '/<option\s+id="GenderOptions"\s+sel="(male|female)"/i';
+
+            $replacement = '<avatar gender="' . $xmlGender . '"';
+            $replacement2 = '<option id="GenderOptions" sel="' . ucfirst($xmlGender) . '"';
             $configXML = preg_replace($pattern, $replacement, $configXML);
             $configXML = preg_replace($pattern2, $replacement2, $configXML);
             $avatar->config = Utils::compressStr($configXML);
@@ -444,28 +436,27 @@ class AvatarController extends Controller
         return Avatars::find($avi);
     }
 
+    private function normalizeAvatarUrl(?string $url, string $fallbackFile): string
+    {
+        if (empty($url) || str_contains($url, 'yourdomain.com')) {
+            return rtrim(AVATARS_URI, '/') . '/' . $fallbackFile;
+        }
+        return $url;
+    }
+
     public function randomHead(Request $request){
-        if ($request->email != null ){
-            $email = $request->email;
-            $user = Users::where('email', $email)->first();
-            $avatar = $user->defaultAvatar;
-            $avatar = Avatars::where('avatar_id', $avatar)->first();
-            $head = $avatar->thumbUrl;
-            return \response(
-                [
-                    'url' => $head
-                ],
-                200);
-        }
-        else{
+        $avatar = null;
+        if ($request->email != null) {
+            $user = Users::where('email', $request->email)->first();
+            if ($user && $user->defaultAvatar) {
+                $avatar = Avatars::where('avatar_id', $user->defaultAvatar)->first();
+            }
+        } else {
             $avatar = Avatars::inRandomOrder()->first();
-            $head = $avatar->thumbUrl;
-            return \response(
-                [
-                    'url' => $head
-                ],
-                200);
         }
+        $fallback = ($avatar && $avatar->gender === 'F') ? 'epM1RMX9DC_thumb.png' : 'BvqP7b1Tfi_thumb.png';
+        $head = $this->normalizeAvatarUrl($avatar ? $avatar->thumbUrl : null, $fallback);
+        return \response(['url' => $head], 200);
     }
 
     public function updateFace(Request $request)
@@ -757,6 +748,8 @@ class AvatarController extends Controller
             $avatar = Avatars::where('avatar_id', $avatarId)->first();
             if (!$avatar) continue;
             
+            $thumbFallback = ($avatar->gender === 'F') ? 'epM1RMX9DC_thumb.png' : 'BvqP7b1Tfi_thumb.png';
+            $snapFallback = ($avatar->gender === 'F') ? 'epM1RMX9DC_snap.png' : 'BvqP7b1Tfi_snap.png';
             $result[] = [
                 'id' => strval($avatar->avatar_id),
                 'name' => strtolower($avatar->fullName),
@@ -764,8 +757,8 @@ class AvatarController extends Controller
                 'lastName' => ucfirst($avatar->lastName),
                 'nameInstance' => $avatar->nameInstance,
                 'fullName' => $this->formatFullName($avatar),
-                'snapUrl' => $avatar->snapUrl,
-                'thumbUrl' => $avatar->thumbUrl,
+                'snapUrl' => $this->normalizeAvatarUrl($avatar->snapUrl, $snapFallback),
+                'thumbUrl' => $this->normalizeAvatarUrl($avatar->thumbUrl, $thumbFallback),
                 'configXML' => Utils::decompressStr($avatar->config),
                 'pet' => $this->getPetData($avatarId),
             ];
@@ -890,6 +883,17 @@ class AvatarController extends Controller
             }
         }
         
+        if (!isset($xpData['primary'])) {
+            $xpData['primary'] = [
+                'level' => '1',
+                'xp' => '100',
+                'levelXP' => 0,
+            ];
+        }
+
+        $thumbFallback = ($avatar->gender === 'F') ? 'epM1RMX9DC_thumb.png' : 'BvqP7b1Tfi_thumb.png';
+        $snapFallback = ($avatar->gender === 'F') ? 'epM1RMX9DC_snap.png' : 'BvqP7b1Tfi_snap.png';
+
         // Build response
         $response = [
             'id' => strval($avatar->avatar_id),
@@ -905,8 +909,8 @@ class AvatarController extends Controller
             'configXML' => Utils::decompressStr($avatar->config),
             'avatarXPs' => $xpData,
             'dateCreated' => $avatar->dateCreated,
-            'thumbUrl' => $avatar->thumbUrl,
-            'snapUrl' => $avatar->snapUrl,
+            'thumbUrl' => $this->normalizeAvatarUrl($avatar->thumbUrl, $thumbFallback),
+            'snapUrl' => $this->normalizeAvatarUrl($avatar->snapUrl, $snapFallback),
             'experiment' => $experiment,
             'friends' => $this->getFriends($avatarId),
         ];

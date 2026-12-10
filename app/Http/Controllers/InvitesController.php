@@ -107,7 +107,7 @@ class InvitesController extends Controller
         // {
         //     return response()->json(['success' => false]);
         // }
-        if ($request->code != null && $invite != null || $invite->code == 'try')
+        if ($request->code != null && $invite != null && (!$user || $invite->code == 'try'))
         {
             session()->regenerate();
             $unique_session = substr(str_shuffle(str_repeat($x='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', ceil(32/strlen($x)) )),1,32);

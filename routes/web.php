@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
 use App\Http\Controllers\InvitesController;
+use App\Http\Controllers\AssetController;
 
 use App\Models\User;
 use App\Models\sessions;
@@ -33,6 +34,10 @@ Route::get('/space/{id}/{instanceId}',[SpaceController::class, 'index'])->middle
 
 Route::get('/shops/{id}/',[SpaceController::class, 'index'])->middleware("slashes:add");
 Route::get('/login', [root::class, 'login'])->name('login');
+Route::get('/content/assets/{path}', [AssetController::class, 'contentAsset'])->where('path', '.*');
+Route::get('/avatars/{file}', [AssetController::class, 'avatarAsset'])->where('file', '.*');
+Route::get('/media/images/space/{file}', [AssetController::class, 'spaceAsset'])->where('file', '.*');
+
 // Auth::routes();
 
 Route::get('/home/{id}', [SpaceController::class, 'index'])->middleware("slashes:add");
@@ -233,6 +238,10 @@ Route::get('crossdomain.xml', function()
   </cross-domain-policy>
   ');
 });
+
+Route::get('/content/assets/{path}', [AssetController::class, 'contentAsset'])->where('path', '.*');
+Route::get('/avatars/{file}', [AssetController::class, 'avatarAsset'])->where('file', '.*');
+Route::get('/media/images/space/{file}', [AssetController::class, 'spaceAsset'])->where('file', '.*');
 
 // Auth::routes();
 
